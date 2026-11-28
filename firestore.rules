@@ -1,0 +1,132 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // DeviceGuardProfile Validation Helper
+    function isValidDevice(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 100 &&
+             data.osVersion is string && data.osVersion.size() >= 1 && data.osVersion.size() <= 40 &&
+             data.ownerEmail is string && data.ownerEmail.size() <= 160 &&
+             data.consentEnabled is bool &&
+             data.lostModeActive is bool &&
+             data.lastNetworkStatus in ['ONLINE', 'OFFLINE'] &&
+             (!('lastLatitude' in data) || (data.lastLatitude is number && data.lastLatitude >= -90.0 && data.lastLatitude <= 90.0)) &&
+             (!('lastLongitude' in data) || (data.lastLongitude is number && data.lastLongitude >= -180.0 && data.lastLongitude <= 180.0)) &&
+             (!('lastAccuracyMeters' in data) || (data.lastAccuracyMeters is number && data.lastAccuracyMeters >= 0.0 && data.lastAccuracyMeters <= 100000.0)) &&
+             (!('lastLocationUpdatedAtMillis' in data) || (data.lastLocationUpdatedAtMillis is int && data.lastLocationUpdatedAtMillis >= 0));
+    }
+
+    // LocationLog Validation Helper
+    function isValidLocationLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.deviceId is string && isValidId(data.deviceId) &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.accuracyMeters is number && data.accuracyMeters >= 0.0 && data.accuracyMeters <= 100000.0 &&
+             data.source in ['MANUAL_REFRESH', 'FOREGROUND_SYNC', 'LOST_MODE_CHECK'] &&
+             data.recordedAtMillis is int && data.recordedAtMillis >= 0;
+    }
+
+    match /users/{userId}/devices/{deviceId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(deviceId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(deviceId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'deviceName', 'osVersion', 'ownerEmail',
+                         'consentEnabled', 'lostModeActive', 'lastNetworkStatus',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'deviceName', 'osVersion', 'ownerEmail',
+                         'consentEnabled', 'lostModeActive', 'lastNetworkStatus',
+                         'lastLatitude', 'lastLongitude', 'lastAccuracyMeters',
+                         'lastLocationUpdatedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidDevice(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(deviceId) &&
+                       isValidDevice(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action: Update Location Telemetry
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'deviceName', 'osVersion', 'lastLatitude', 'lastLongitude',
+                           'lastAccuracyMeters', 'lastLocationUpdatedAtMillis',
+                           'lastNetworkStatus', 'updatedAt'
+                         ]) ||
+                         // Action: Update Sharing Settings & Owner Email
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'ownerEmail', 'consentEnabled', 'updatedAt'
+                         ]) ||
+                         // Action: Toggle Lost Phone Mode
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'lostModeActive', 'updatedAt'
+                         ]) ||
+                         // Action: Combined Settings & Telemetry Sync
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'deviceName', 'osVersion', 'ownerEmail', 'consentEnabled',
+                           'lostModeActive', 'lastLatitude', 'lastLongitude',
+                           'lastAccuracyMeters', 'lastLocationUpdatedAtMillis',
+                           'lastNetworkStatus', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(deviceId);
+    }
+
+    match /users/{userId}/location_logs/{logId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(logId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'deviceId', 'latitude', 'longitude',
+                         'accuracyMeters', 'source', 'recordedAtMillis', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'deviceId', 'latitude', 'longitude',
+                         'accuracyMeters', 'source', 'recordedAtMillis', 'createdAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidLocationLog(incoming(), userId);
+
+      // Logs are append-only; owner may delete logs to clear history
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+  }
+}

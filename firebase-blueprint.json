@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "DeviceGuardProfile": {
+      "title": "DeviceGuardProfile",
+      "description": "Protected Android device state, owner email, explicit consent flag, lost mode status, and last known location synced with FieldValue.serverTimestamp().",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this device record."
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Device manufacturer and model name."
+        },
+        "osVersion": {
+          "type": "string",
+          "description": "Android OS version string."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "description": "Owner's registered email address for recovery and notifications."
+        },
+        "consentEnabled": {
+          "type": "boolean",
+          "description": "Explicit owner consent for syncing location updates to the cloud."
+        },
+        "lostModeActive": {
+          "type": "boolean",
+          "description": "Whether Lost Phone Mode is currently active."
+        },
+        "lastLatitude": {
+          "type": "number",
+          "description": "Last known WGS84 latitude."
+        },
+        "lastLongitude": {
+          "type": "number",
+          "description": "Last known WGS84 longitude."
+        },
+        "lastAccuracyMeters": {
+          "type": "number",
+          "description": "Horizontal accuracy radius in meters."
+        },
+        "lastLocationUpdatedAtMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the last location fix was captured."
+        },
+        "lastNetworkStatus": {
+          "type": "string",
+          "enum": ["ONLINE", "OFFLINE"],
+          "description": "Connectivity status at the time of last sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "deviceName",
+        "osVersion",
+        "ownerEmail",
+        "consentEnabled",
+        "lostModeActive",
+        "lastNetworkStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LocationLog": {
+      "title": "LocationLog",
+      "description": "Owner-consented location check-in record for device recovery history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID."
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Associated device document ID."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "WGS84 latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "WGS84 longitude."
+        },
+        "accuracyMeters": {
+          "type": "number",
+          "description": "Accuracy radius in meters."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["MANUAL_REFRESH", "FOREGROUND_SYNC", "LOST_MODE_CHECK"],
+          "description": "Origin of the location check-in."
+        },
+        "recordedAtMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds of the GPS fix."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "deviceId",
+        "latitude",
+        "longitude",
+        "accuracyMeters",
+        "source",
+        "recordedAtMillis",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceGuardProfile" },
+      "description": "Owner-isolated device security profile and last known location."
+    },
+    "/users/{userId}/location_logs/{logId}": {
+      "schema": { "$ref": "#/entities/LocationLog" },
+      "description": "Owner-isolated location check-in history recorded with explicit consent."
+    }
+  }
+}

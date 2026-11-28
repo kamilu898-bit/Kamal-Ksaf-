@@ -1,0 +1,6 @@
+{
+  "name": "KSAF Phone Guard",
+  "description": "Protect Your Phone. Find Your Device. Official Android phone security, location, and recovery companion by HAUSA AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
